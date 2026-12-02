@@ -73,6 +73,19 @@ TG_RESOLVER_VERSION=v0.1.0 sh packaging/install.sh
 `install` ставит systemd-юниты, выполняет первый прогон и печатает команду
 отката.
 
+Сборка файлов релиза (статический бинарник + `.sha256` в `dist/`):
+
+```sh
+sh packaging/build-release.sh
+```
+
+Дальше файлы из `dist/` публикуются как assets релиза на GitHub — после этого
+работает установка одной командой на любом хосте:
+
+```sh
+TG_RESOLVER_VERSION=v0.1.0 sh packaging/install.sh
+```
+
 ## Команды
 
 | команда | что делает |
