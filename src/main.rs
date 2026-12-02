@@ -339,7 +339,7 @@ fn cmd_install(opts: &Options) -> Result<(), String> {
         cfg
     };
 
-    systemd::install()?;
+    systemd::install(cfg.dns_enabled)?;
 
     println!("tg-resolver: первый прогон…");
     let entries = resolve_all(&cfg);
@@ -353,6 +353,12 @@ fn cmd_install(opts: &Options) -> Result<(), String> {
     println!("Готово. Проверка:");
     for domain in &cfg.domains {
         println!("  getent hosts {domain}");
+    }
+    if cfg.dns_enabled {
+        println!(
+            "DNS-сервер включён на {} — контейнеры должны резолвиться через него",
+            cfg.listen
+        );
     }
     println!("Откат: sudo tg-resolver uninstall");
     Ok(())
@@ -375,10 +381,19 @@ fn cmd_uninstall(opts: &Options) -> Result<(), String> {
 
 fn cmd_serve(opts: &Options) -> Result<(), String> {
     let cfg = load_config(opts)?;
-    let listen: SocketAddr = cfg
+    let listen: Vec<SocketAddr> = cfg
         .listen
-        .parse()
-        .map_err(|_| format!("некорректный --listen: {}", cfg.listen))?;
+        .split(',')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            s.parse::<SocketAddr>()
+                .map_err(|_| format!("некорректный адрес прослушивания: {s}"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if listen.is_empty() {
+        return Err("не задан ни один адрес прослушивания".to_string());
+    }
 
     let upstreams: Vec<SocketAddr> = cfg
         .upstreams
@@ -432,7 +447,7 @@ fn cmd_serve(opts: &Options) -> Result<(), String> {
     }
 
     dns::serve(
-        listen,
+        &listen,
         overrides,
         upstreams,
         cfg.ttl,

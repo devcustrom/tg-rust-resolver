@@ -193,68 +193,76 @@ pub fn answer(
     forward(query, upstreams, timeout)
 }
 
-/// Запускает DNS-сервер: UDP и TCP на одном адресе.
+/// Запускает DNS-сервер: UDP и TCP на каждом из адресов.
+///
+/// Один адрес (127.0.0.1) — для хостовых процессов, второй (например,
+/// 172.18.0.1 — адрес docker_gwbridge) — для контейнеров: изнутри контейнера
+/// имя резолвится через DNS-сервер хоста.
 pub fn serve(
-    listen: SocketAddr,
+    listen: &[SocketAddr],
     overrides: Arc<RwLock<HashMap<String, Vec<Ipv4Addr>>>>,
     upstreams: Vec<SocketAddr>,
     ttl: u32,
     timeout: Duration,
 ) -> Result<(), String> {
-    let udp = UdpSocket::bind(listen).map_err(|e| format!("не удалось занять {listen}: {e}"))?;
-    let tcp = TcpListener::bind(listen).map_err(|e| format!("не удалось занять {listen}: {e}"))?;
-    println!("tg-resolver: DNS слушает {listen}, апстримы: {upstreams:?}");
+    let mut handles = Vec::new();
 
-    let udp_overrides = Arc::clone(&overrides);
-    let udp_upstreams = upstreams.clone();
-    let udp_handle = std::thread::spawn(move || {
-        let mut buf = vec![0u8; 4096];
-        loop {
-            let (len, peer) = match udp.recv_from(&mut buf) {
-                Ok(v) => v,
-                Err(e) => {
-                    eprintln!("tg-resolver: udp read error: {e}");
-                    continue;
-                }
-            };
-            let query = buf[..len].to_vec();
-            let overrides = Arc::clone(&udp_overrides);
-            let upstreams = udp_upstreams.clone();
-            let socket = udp.try_clone().ok();
-            std::thread::spawn(move || {
-                let map = overrides.read().map(|m| m.clone()).unwrap_or_default();
-                if let Some(response) = answer(&query, &map, &upstreams, ttl, timeout) {
-                    if let Some(socket) = socket {
-                        let _ = socket.send_to(&response, peer);
+    for addr in listen {
+        let udp = UdpSocket::bind(*addr).map_err(|e| format!("не удалось занять {addr}: {e}"))?;
+        let tcp = TcpListener::bind(*addr).map_err(|e| format!("не удалось занять {addr}: {e}"))?;
+        println!("tg-resolver: DNS слушает {addr}");
+
+        let udp_overrides = Arc::clone(&overrides);
+        let udp_upstreams = upstreams.clone();
+        handles.push(std::thread::spawn(move || {
+            let mut buf = vec![0u8; 4096];
+            loop {
+                let (len, peer) = match udp.recv_from(&mut buf) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("tg-resolver: udp read error: {e}");
+                        continue;
                     }
-                }
-            });
-        }
-    });
+                };
+                let query = buf[..len].to_vec();
+                let overrides = Arc::clone(&udp_overrides);
+                let upstreams = udp_upstreams.clone();
+                let socket = udp.try_clone().ok();
+                std::thread::spawn(move || {
+                    let map = overrides.read().map(|m| m.clone()).unwrap_or_default();
+                    if let Some(response) = answer(&query, &map, &upstreams, ttl, timeout) {
+                        if let Some(socket) = socket {
+                            let _ = socket.send_to(&response, peer);
+                        }
+                    }
+                });
+            }
+        }));
 
-    let tcp_overrides = Arc::clone(&overrides);
-    let tcp_handle = std::thread::spawn(move || {
-        for stream in tcp.incoming() {
-            let stream = match stream {
-                Ok(s) => s,
-                Err(e) => {
-                    eprintln!("tg-resolver: tcp accept error: {e}");
-                    continue;
-                }
-            };
-            let overrides = Arc::clone(&tcp_overrides);
-            let upstreams = upstreams.clone();
-            std::thread::spawn(move || {
-                if let Some(response) = handle_tcp(stream, &overrides, &upstreams, ttl, timeout) {
-                    // ответ уже отправлен внутри handle_tcp
-                    let _ = response;
-                }
-            });
-        }
-    });
+        let tcp_overrides = Arc::clone(&overrides);
+        let tcp_upstreams = upstreams.clone();
+        handles.push(std::thread::spawn(move || {
+            for stream in tcp.incoming() {
+                let stream = match stream {
+                    Ok(s) => s,
+                    Err(e) => {
+                        eprintln!("tg-resolver: tcp accept error: {e}");
+                        continue;
+                    }
+                };
+                let overrides = Arc::clone(&tcp_overrides);
+                let upstreams = tcp_upstreams.clone();
+                std::thread::spawn(move || {
+                    let _ = handle_tcp(stream, &overrides, &upstreams, ttl, timeout);
+                });
+            }
+        }));
+    }
 
-    let _ = udp_handle.join();
-    let _ = tcp_handle.join();
+    println!("tg-resolver: апстримы: {upstreams:?}");
+    for handle in handles {
+        let _ = handle.join();
+    }
     Ok(())
 }
 

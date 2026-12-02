@@ -32,8 +32,10 @@ pub struct Config {
     pub hosts_file: PathBuf,
     /// Файл состояния (что записали last time).
     pub state_file: PathBuf,
-    /// Адрес DNS-сервера в режиме `serve`.
+    /// Адрес DNS-сервера в режиме `serve` (список через запятую).
     pub listen: String,
+    /// Запускать ли DNS-сервер как отдельную systemd-службу.
+    pub dns_enabled: bool,
     /// Апстримы для форвардинга в режиме `serve`.
     pub upstreams: Vec<String>,
     /// TTL ответов DNS-сервера, секунды.
@@ -50,6 +52,7 @@ impl Default for Config {
             hosts_file: PathBuf::from("/etc/hosts"),
             state_file: PathBuf::from("/var/lib/tg-resolver/state"),
             listen: "127.0.0.1:5353".to_string(),
+            dns_enabled: false,
             upstreams: vec!["127.0.0.53".to_string()],
             ttl: 60,
         }
@@ -94,6 +97,12 @@ impl Config {
                 "hosts_file" => cfg.hosts_file = PathBuf::from(value),
                 "state_file" => cfg.state_file = PathBuf::from(value),
                 "listen" => cfg.listen = value.to_string(),
+                "dns_enabled" => {
+                    cfg.dns_enabled = matches!(
+                        value.to_ascii_lowercase().as_str(),
+                        "1" | "true" | "yes" | "on"
+                    )
+                }
                 "upstreams" => cfg.upstreams = split_list(value),
                 "ttl" => {
                     cfg.ttl = value
@@ -127,8 +136,10 @@ impl Config {
              probe_timeout_ms = {}\n\
              hosts_file = {}\n\
              state_file = {}\n\
-             # адрес DNS-сервера в режиме `serve`\n\
+             # адрес DNS-сервера в режиме `serve` (список через запятую)\n\
              listen = {}\n\
+             # запускать DNS-сервер отдельной службой\n\
+             dns_enabled = {}\n\
              # куда форвардить всё, кроме наших доменов\n\
              upstreams = {}\n\
              ttl = {}\n",
@@ -139,6 +150,7 @@ impl Config {
             d.hosts_file.display(),
             d.state_file.display(),
             d.listen,
+            d.dns_enabled,
             d.upstreams.join(", "),
             d.ttl
         )
