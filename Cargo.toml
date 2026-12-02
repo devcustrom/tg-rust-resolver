@@ -1,0 +1,21 @@
+[package]
+name = "tg-resolver"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+description = "Машинный резолвер: чинит доступ к Telegram API, когда провайдер блокирует IP, который выдаёт DNS"
+license = "MIT"
+readme = "README.md"
+
+[[bin]]
+name = "tg-resolver"
+path = "src/main.rs"
+
+# Бинарник собирается без единой внешней зависимости: только std.
+# Это даёт статическую линковку (musl), отсутствие рантайма и мгновенную сборку.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
