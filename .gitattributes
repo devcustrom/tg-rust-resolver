@@ -1,0 +1,5 @@
+# Репозиторий используется на Linux-хостах — держим LF во всех файлах.
+* text=auto eol=lf
+*.sh text eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
