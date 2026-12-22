@@ -78,14 +78,15 @@ pub fn install(dns_enabled: bool) -> Result<(), String> {
     systemctl(&["daemon-reload"])?;
     systemctl(&["enable", "--now", TIMER_NAME])?;
 
+    let dns_unit = unit_path(DNS_SERVICE_NAME);
     if dns_enabled {
-        fs::write(unit_path(DNS_SERVICE_NAME), DNS_SERVICE_UNIT)
+        fs::write(&dns_unit, DNS_SERVICE_UNIT)
             .map_err(|e| format!("не удалось записать {DNS_SERVICE_NAME}: {e}"))?;
         systemctl(&["daemon-reload"])?;
         systemctl(&["enable", "--now", DNS_SERVICE_NAME])?;
-    } else {
+    } else if dns_unit.exists() {
         let _ = systemctl(&["disable", "--now", DNS_SERVICE_NAME]);
-        let _ = fs::remove_file(unit_path(DNS_SERVICE_NAME));
+        let _ = fs::remove_file(&dns_unit);
         systemctl(&["daemon-reload"])?;
     }
     Ok(())
@@ -94,10 +95,13 @@ pub fn install(dns_enabled: bool) -> Result<(), String> {
 /// Снимает юниты и останавливает таймер.
 pub fn uninstall() -> Result<(), String> {
     let _ = systemctl(&["disable", "--now", TIMER_NAME]);
-    let _ = systemctl(&["disable", "--now", DNS_SERVICE_NAME]);
+    let dns_unit = unit_path(DNS_SERVICE_NAME);
+    if dns_unit.exists() {
+        let _ = systemctl(&["disable", "--now", DNS_SERVICE_NAME]);
+        let _ = fs::remove_file(&dns_unit);
+    }
     let _ = fs::remove_file(unit_path(TIMER_NAME));
     let _ = fs::remove_file(unit_path(SERVICE_NAME));
-    let _ = fs::remove_file(unit_path(DNS_SERVICE_NAME));
     systemctl(&["daemon-reload"])?;
     Ok(())
 }
