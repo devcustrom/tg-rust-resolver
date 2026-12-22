@@ -49,9 +49,9 @@ AAAA-записи не прописываются намеренно: если �
 ### Через образ
 
 ```sh
-docker create --name tg-res tmp registry.evosiz.ru/telegram-resolver:latest
+docker create --name tg-res registry.evosiz.ru/telegram-resolver:latest
 docker cp tg-res:/usr/local/bin/tg-resolver /usr/local/bin/
-docker rm tmp
+docker rm tg-res
 sudo /usr/local/bin/tg-resolver install
 ```
 

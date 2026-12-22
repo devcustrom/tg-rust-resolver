@@ -20,14 +20,16 @@ esac
 
 mkdir -p "$OUT"
 
-echo "==> сборка ($VERSION, linux/$ARCH)"
+TARGET="${ARCH}-unknown-linux-musl"
+
+echo "==> сборка ($VERSION, linux/$ARCH, target=$TARGET)"
 docker run --rm \
 	-v "$ROOT:/src" -w /src \
 	-e CARGO_HOME=/tmp/cargo \
 	rust:1-alpine sh -c \
-	'apk add --no-cache musl-dev gcc && cargo build --release --target x86_64-unknown-linux-musl'
+	"apk add --no-cache musl-dev gcc && rustup target add $TARGET && cargo build --release --target $TARGET"
 
-cp "$ROOT/target/x86_64-unknown-linux-musl/release/tg-resolver" "$OUT/tg-resolver-linux-$ARCH"
+cp "$ROOT/target/$TARGET/release/tg-resolver" "$OUT/tg-resolver-linux-$ARCH"
 
 if command -v sha256sum >/dev/null 2>&1; then
 	(cd "$OUT" && sha256sum "tg-resolver-linux-$ARCH" > "tg-resolver-linux-$ARCH.sha256")
