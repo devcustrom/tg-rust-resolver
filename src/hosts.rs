@@ -18,7 +18,7 @@ pub fn backup_path(path: &Path) -> PathBuf {
 
 fn temp_path(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(".tg-resolver.tmp");
+    name.push(format!(".tg-resolver.{}.tmp", std::process::id()));
     path.with_file_name(name)
 }
 
